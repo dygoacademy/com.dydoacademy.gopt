@@ -1,0 +1,6 @@
+data/*
+!data/README.md
+exp/
+__pycache__/
+*.npy
+*.zip

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dygo Triage</title>
+<style>
+  :root { --bg: #f7f6f2; --card: #ffffff; --ink: #1d2320; --muted: #6a716d; --line: #dfe2dc;
+          --ok: #2f8f4e; --bad: #c0392b; --accent: #2c6e8f; --accent-ink: #ffffff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151816; --card: #1e2220; --ink: #e8ebe8; --muted: #9aa29d; --line: #333a36;
+            --ok: #5cc27e; --bad: #ec7063; --accent: #5aa7cc; --accent-ink: #0d1b22; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 14px; }
+  .prompt { font-size: 26px; font-weight: 600; margin: 8px 0 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button, input, select { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: var(--card); padding: 10px 16px; border-radius: 8px; cursor: pointer; }
+  button.keep { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
+  button.drop { background: var(--bad); color: #fff; border-color: var(--bad); font-weight: 600; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: .8; }
+  .muted { color: var(--muted); }
+  input { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; margin: 8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1 style="font-size:18px">Triage <span class="muted" id="progress"></span></h1>
+  <div class="card" id="nameBox" hidden>
+    <p>Quick sort before labelling: listen once, then keep or drop. Your short name:</p>
+    <input id="nameInput" autocomplete="off" placeholder="your-name">
+    <button class="keep" id="nameGo">Start</button>
+  </div>
+  <div class="card" id="app" hidden>
+    <div class="muted" id="meta"></div>
+    <div class="prompt" id="text"></div>
+    <audio id="audio" preload="auto"></audio>
+    <div class="row">
+      <button id="play">▶ Replay <kbd>Space</kbd></button>
+      <button class="keep" id="keep">Keep <kbd>K</kbd></button>
+      <button class="drop" id="drop">Drop <kbd>D</kbd></button>
+      <select id="reason" aria-label="Why drop">
+        <option value="noise">Noise or bad audio</option>
+        <option value="wrong_text">Says something else</option>
+        <option value="no_speech">No speech</option>
+        <option value="not_learner">Not a learner (e.g. TTS, a native speaker)</option>
+      </select>
+    </div>
+    <p class="muted" style="font-size:13px">Keep anything a teacher could label, mistakes included: mistakes are what the model needs. Drop only clips nobody could label.</p>
+    <div class="muted" id="msg"></div>
+  </div>
+  <div class="card" id="done" hidden>Nothing left to sort. Start labelling with <code>dataset/run.sh label</code>.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+let rater = store.get("dygo-rater") || "", item = null, busy = false;
+
+function api(path, opts) {
+  const sep = path.includes("?") ? "&" : "?";
+  return fetch(path + sep + "rater=" + encodeURIComponent(rater), opts).then(async r => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  });
+}
+function play() { const a = $("audio"); a.currentTime = 0; a.play().catch(() => {}); }
+async function next() {
+  const j = await api("/api/triage/next");
+  $("progress").textContent = `· ${j.left} left`;
+  item = j.item;
+  $("app").hidden = !item; $("done").hidden = !!item;
+  if (!item) return;
+  $("text").textContent = item.text;
+  $("meta").textContent = item.kind === "word" ? "word" : "sentence";
+  $("audio").src = "/audio/" + item.utt_id + ".wav";
+  play();
+}
+async function decide(decision) {
+  if (!item || busy) return;
+  busy = true;
+  try {
+    await api("/api/triage", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ utt_id: item.utt_id, decision, reason: decision === "drop" ? $("reason").value : null }) });
+    $("msg").textContent = "";
+    await next();
+  } catch (e) { $("msg").textContent = e.message; }
+  busy = false;
+}
+function start() {
+  $("nameBox").hidden = true;
+  next().catch(e => { $("msg").textContent = e.message; $("app").hidden = false; });
+}
+$("play").onclick = play;
+$("keep").onclick = () => decide("keep");
+$("drop").onclick = () => decide("drop");
+$("nameGo").onclick = () => {
+  const v = $("nameInput").value.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{2,32}$/.test(v)) { alert("2–32 letters, digits, - or _"); return; }
+  rater = v; store.set("dygo-rater", v); start();
+};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.key === " ") { e.preventDefault(); play(); }
+  else if (e.key === "k" || e.key === "K") decide("keep");
+  else if (e.key === "d" || e.key === "D") decide("drop");
+});
+if (rater) start(); else $("nameBox").hidden = false;
+</script>
+</body>
+</html>

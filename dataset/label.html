@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dygo Labelling</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --card: #ffffff; --ink: #1d2320; --muted: #6a716d; --line: #dfe2dc;
+    --ok: #2f8f4e; --ok-bg: #e3f3e8; --mid: #b7791f; --mid-bg: #fbf0d9; --bad: #c0392b; --bad-bg: #f9e1de;
+    --accent: #2c6e8f; --accent-ink: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151816; --card: #1e2220; --ink: #e8ebe8; --muted: #9aa29d; --line: #333a36;
+      --ok: #5cc27e; --ok-bg: #1d3325; --mid: #e0a845; --mid-bg: #3a2f17; --bad: #ec7063; --bad-bg: #3d1f1c;
+      --accent: #5aa7cc; --accent-ink: #0d1b22;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  .muted { color: var(--muted); }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .prompt { font-size: 24px; font-weight: 600; margin: 4px 0 8px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button, select, input { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: var(--card); padding: 7px 12px; border-radius: 8px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+  .words { display: flex; flex-wrap: wrap; gap: 12px; }
+  .word { border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 150px; }
+  .word.active { outline: 2px solid var(--accent); }
+  .word h3 { margin: 0 0 6px; font-size: 17px; }
+  .phones { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+  .ph { min-width: 40px; padding: 6px 6px 4px; border-radius: 8px; border: 1px solid var(--line); text-align: center; cursor: pointer; user-select: none; }
+  .ph .ipa { font-size: 17px; display: block; }
+  .ph .arpa { font-size: 10px; color: var(--muted); }
+  .ph.s2 { background: var(--ok-bg); border-color: var(--ok); }
+  .ph.s1 { background: var(--mid-bg); border-color: var(--mid); }
+  .ph.cur { box-shadow: 0 2px 0 0 var(--accent); }
+  .ph.s0 { background: var(--bad-bg); border-color: var(--bad); }
+  .said { font-size: 11px; margin-top: 2px; width: 100%; }
+  .nums { display: grid; grid-template-columns: auto 64px; gap: 4px 8px; align-items: center; font-size: 13px; }
+  .nums input { width: 64px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: transparent; }
+  .utt { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .utt label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .utt input { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; }
+  .msg { min-height: 20px; font-size: 13px; }
+  .msg.err { color: var(--bad); }
+  details summary { cursor: pointer; font-weight: 600; }
+  details li { margin: 3px 0; }
+  .legend span { display: inline-block; padding: 1px 8px; border-radius: 6px; margin-right: 6px; border: 1px solid; }
+  #nameBox { max-width: 420px; margin: 60px auto; }
+  #nameBox input { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; margin: 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dygo pronunciation labelling</h1>
+  <div class="row muted" id="progress"></div>
+</header>
+<main>
+  <div id="nameBox" class="card" hidden>
+    <h2 style="margin-top:0">Who is labelling?</h2>
+    <p class="muted">Use the same short name every time (letters, digits, - or _), for example <b>co-lan</b>. Your labels are saved under it.</p>
+    <input id="nameInput" autocomplete="off" placeholder="your-name">
+    <button class="primary" id="nameGo">Start</button>
+  </div>
+
+  <div id="app" hidden>
+    <div class="card">
+      <div class="row muted" style="justify-content:space-between">
+        <span id="meta"></span>
+        <span><button id="back" title="Your previous clip">← Previous</button></span>
+      </div>
+      <div class="prompt" id="text"></div>
+      <div class="row">
+        <button class="primary" id="play">▶ Play <kbd>Space</kbd></button>
+        <button id="slow">Play slower</button>
+        <audio id="audio" preload="auto"></audio>
+        <span class="legend muted">Tap a sound to change it:
+          <span style="border-color:var(--ok);background:var(--ok-bg)">2 correct</span>
+          <span style="border-color:var(--mid);background:var(--mid-bg)">1 accented, OK</span>
+          <span style="border-color:var(--bad);background:var(--bad-bg)">0 wrong / missing</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="words" id="words"></div>
+      <p class="muted" style="font-size:13px;margin:10px 0 0">Keys: <kbd>0</kbd> <kbd>1</kbd> <kbd>2</kbd> mark the underlined sound and move on, <kbd>←</kbd> <kbd>→</kbd> move between sounds. Or just tap. Word scores follow the sounds until you type your own.</p>
+    </div>
+
+    <div class="card">
+      <b>Whole clip</b> <span class="muted" style="font-size:13px">(0–10; filled from the words, change if needed)</span>
+      <div class="utt" id="utt" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card row" style="justify-content:space-between">
+      <div class="row">
+        <button class="primary" id="save">Save &amp; next <kbd>Enter</kbd></button>
+        <button id="skip">Skip for now</button>
+      </div>
+      <div class="row">
+        <select id="unusableReason">
+          <option value="noise">Too noisy</option>
+          <option value="wrong_text">Read something else</option>
+          <option value="not_speech">No speech / cut off</option>
+          <option value="other">Other problem</option>
+        </select>
+        <button id="unusable">Can't be labelled</button>
+      </div>
+    </div>
+    <div class="msg" id="msg"></div>
+
+    <details class="card">
+      <summary>How to mark (read once)</summary>
+      <ul>
+        <li><b>2</b> = the sound is right. <b>1</b> = accented but a listener gets it (e.g. a soft but audible final /t/). <b>0</b> = wrong sound or missing.</li>
+        <li><b>Final consonants</b>: dropped = 0 (<i>wha</i> for <i>what</i>). Unreleased but you hear the stop = 1 or 2.</li>
+        <li><b>-s / -ed endings</b>: missing = 0 on that sound and the word accuracy drops (<i>walk</i> for <i>walked</i>).</li>
+        <li><b>/θ ð/</b> said as /t d/ or /s z/ = 0, and pick what was said under the sound. <b>/ʃ/</b> said as /s/ = 0.</li>
+        <li><b>Vowel length</b>: <i>ship</i> for <i>sheep</i> = 0 on the vowel.</li>
+        <li><b>Word accuracy</b> 0–10: how well the whole word was said. <b>Stress</b>: 10 right, 5 wrong. <b>Total</b>: your overall mark for the word.</li>
+        <li><b>Clip</b>: accuracy (sounds), completeness (share of words said), fluency (smooth, no long pauses), prosodic (rhythm, stress, intonation), total. For a single word, fluency and prosodic are about that word.</li>
+        <li>Don't guess what the app scored. Mark what you hear. Use <b>Can't be labelled</b> for noise, the wrong text or no speech.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div id="done" class="card" hidden>
+    <h2 style="margin-top:0">All done for now 🎉</h2>
+    <p>Nothing is left in your queue. Thank you. Come back after the next export.</p>
+  </div>
+</main>
+
+<script>
+const IPA = {AA:"ɑ",AE:"æ",AH:"ʌ",AO:"ɔ",AW:"aʊ",AY:"aɪ",B:"b",CH:"tʃ",D:"d",DH:"ð",EH:"ɛ",ER:"ɝ",EY:"eɪ",F:"f",G:"ɡ",HH:"h",IH:"ɪ",IY:"i",JH:"dʒ",K:"k",L:"l",M:"m",N:"n",NG:"ŋ",OW:"oʊ",OY:"ɔɪ",P:"p",R:"r",S:"s",SH:"ʃ",T:"t",TH:"θ",UH:"ʊ",UW:"u",V:"v",W:"w",Y:"j",Z:"z",ZH:"ʒ"};
+const ipaOf = p => { const b = p.replace(/[012]$/, ""); return p === "AH0" ? "ə" : p === "ER0" ? "ɚ" : (IPA[b] || b); };
+const UTT = [["accuracy","Accuracy"],["completeness","Completeness"],["fluency","Fluency"],["prosodic","Prosodic"],["total","Total"]];
+const $ = id => document.getElementById(id);
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+
+let rater = store.get("dygo-rater") || "";
+let item = null, lab = null, active = 0, activePh = 0, skipped = [], history = [], edited = {};
+
+function api(path, opts) {
+  const sep = path.includes("?") ? "&" : "?";
+  return fetch(path + sep + "rater=" + encodeURIComponent(rater), opts).then(async r => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  });
+}
+function msg(t, err) { $("msg").textContent = t || ""; $("msg").className = "msg" + (err ? " err" : ""); }
+function showStats(s) {
+  if (!s) return;
+  $("progress").innerHTML = `<span>${rater}</span> · <span>${s.left_for_you} left for you</span> · <span>${s.complete}/${s.clips} clips done</span> · <span>${s.double_done} double-checked</span>`;
+}
+
+function blankLabel(it) {
+  return {
+    unusable: false,
+    words: it.words.map(w => ({ phones: w.phones.map(() => 2), said: w.phones.map(() => null), accuracy: 10, stress: 10, total: 10 })),
+    utterance: { accuracy: 10, completeness: 10, fluency: 10, prosodic: 10, total: 10 },
+  };
+}
+
+function autoFill() {
+  // words follow their sounds; the clip follows its words (until the teacher types a number)
+  lab.words.forEach((w, i) => {
+    const m = w.phones.reduce((a, b) => a + b, 0) / Math.max(1, w.phones.length);
+    if (!edited["w" + i + "accuracy"]) w.accuracy = Math.round(m * 5);
+    if (!edited["w" + i + "total"]) w.total = Math.round((w.accuracy * 0.8 + w.stress * 0.2));
+  });
+  const acc = lab.words.reduce((a, w) => a + w.accuracy, 0) / Math.max(1, lab.words.length);
+  const said = lab.words.filter(w => w.phones.some(p => p > 0)).length / Math.max(1, lab.words.length);
+  const u = lab.utterance;
+  if (!edited.accuracy) u.accuracy = Math.round(acc);
+  if (!edited.completeness) u.completeness = Math.round(said * 10);
+  if (!edited.fluency) u.fluency = Math.max(u.accuracy, 5);
+  if (!edited.prosodic) u.prosodic = Math.max(u.accuracy, 5);
+  if (!edited.total) u.total = Math.round((u.accuracy + u.completeness + u.fluency + u.prosodic) / 4);
+}
+
+function render() {
+  $("text").textContent = item.text;
+  $("meta").textContent = `${item.kind === "word" ? "One word" : "Sentence"}${item.target_ipa ? " · " + item.target_ipa : ""}${item.accent ? " · " + item.accent.toUpperCase() + " accent" : ""}`;
+  const wrap = $("words"); wrap.innerHTML = "";
+  item.words.forEach((w, wi) => {
+    const lw = lab.words[wi];
+    const div = document.createElement("div");
+    div.className = "word" + (wi === active ? " active" : "");
+    div.innerHTML = `<h3>${w.text}</h3>`;
+    const phs = document.createElement("div"); phs.className = "phones";
+    w.phones.forEach((p, pi) => {
+      const s = lw.phones[pi];
+      const el = document.createElement("div");
+      el.className = "ph s" + s + (wi === active && pi === activePh ? " cur" : "");
+      el.title = (pi + 1) + ": tap to change";
+      el.innerHTML = `<span class="ipa">${ipaOf(p)}</span><span class="arpa">${p.replace(/[012]$/, "")}</span>`;
+      el.onclick = () => { active = wi; activePh = pi; lw.phones[pi] = (s + 2) % 3; autoFill(); render(); };
+      if (s < 2) {
+        const sel = document.createElement("select"); sel.className = "said"; sel.title = "What was said instead";
+        sel.innerHTML = `<option value="">said…</option><option value="-">(nothing)</option>` +
+          Object.keys(IPA).map(k => `<option value="${k}">${IPA[k]} ${k}</option>`).join("");
+        sel.value = lw.said[pi] || "";
+        sel.onclick = e => e.stopPropagation();
+        sel.onchange = () => { lw.said[pi] = sel.value || null; };
+        el.appendChild(sel);
+      }
+      phs.appendChild(el);
+    });
+    div.appendChild(phs);
+    const nums = document.createElement("div"); nums.className = "nums";
+    [["accuracy", 0, 10], ["stress", 5, 10], ["total", 0, 10]].forEach(([k, lo, hi]) => {
+      const lb = document.createElement("span"); lb.textContent = k[0].toUpperCase() + k.slice(1);
+      const inp = document.createElement("input"); inp.type = "number"; inp.min = lo; inp.max = hi; inp.step = k === "stress" ? 5 : 1; inp.value = lw[k];
+      inp.onchange = () => { lw[k] = Math.min(hi, Math.max(lo, Number(inp.value))); edited["w" + wi + k] = true; autoFill(); render(); };
+      nums.append(lb, inp);
+    });
+    div.appendChild(nums);
+    div.onclick = e => { if (e.target === div || e.target.tagName === "H3") { active = wi; render(); } };
+    wrap.appendChild(div);
+  });
+  const ub = $("utt"); ub.innerHTML = "";
+  UTT.forEach(([k, name]) => {
+    const l = document.createElement("label");
+    l.innerHTML = `<span>${name}</span>`;
+    const inp = document.createElement("input"); inp.type = "number"; inp.min = 0; inp.max = 10; inp.value = lab.utterance[k];
+    inp.onchange = () => { lab.utterance[k] = Math.min(10, Math.max(0, Number(inp.value))); edited[k] = true; autoFill(); render(); };
+    l.appendChild(inp); ub.appendChild(l);
+  });
+}
+
+function open(it, existing) {
+  item = it; edited = {}; active = 0; activePh = 0;
+  lab = existing && !existing.unusable ? JSON.parse(JSON.stringify(existing)) : blankLabel(it);
+  if (existing) { edited = { accuracy: 1, completeness: 1, fluency: 1, prosodic: 1, total: 1 }; it.words.forEach((_, i) => { edited["w"+i+"accuracy"] = 1; edited["w"+i+"total"] = 1; }); }
+  else autoFill();
+  $("audio").src = "/audio/" + it.utt_id + ".wav";
+  $("audio").playbackRate = 1;
+  render(); msg(existing ? "Editing a clip you already labelled." : "");
+  $("app").hidden = false; $("done").hidden = true;
+  setTimeout(() => $("audio").play().catch(() => {}), 150);
+}
+
+async function next() {
+  const j = await api("/api/next?skip=" + skipped.join(","));
+  showStats(j.stats);
+  if (!j.item) { $("app").hidden = true; $("done").hidden = false; return; }
+  open(j.item, null);
+}
+
+async function save(unusable) {
+  const body = unusable ? { utt_id: item.utt_id, label: { unusable: true, reason: $("unusableReason").value } } : { utt_id: item.utt_id, label: lab };
+  try {
+    const j = await api("/api/label", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    history.push(item.utt_id); showStats(j.stats); await next();
+  } catch (e) { msg(e.message, true); }
+}
+
+$("play").onclick = () => { const a = $("audio"); a.playbackRate = 1; a.currentTime = 0; a.play(); };
+$("slow").onclick = () => { const a = $("audio"); a.playbackRate = 0.7; a.currentTime = 0; a.play(); };
+$("save").onclick = () => save(false);
+$("unusable").onclick = () => save(true);
+$("skip").onclick = () => { skipped.push(item.utt_id); next(); };
+$("back").onclick = async () => {
+  const j = await api("/api/mine"); const utt = j.utts[j.utts.length - 1 - (history.backSteps || 0)];
+  if (!utt) return msg("No earlier clip.");
+  history.backSteps = (history.backSteps || 0) + 1;
+  const it = await api("/api/item?utt=" + utt); open(it.item, it.label);
+};
+
+// move the keyboard cursor one sound forward / back, across words
+function step(d) {
+  const flat = []; item.words.forEach((w, wi) => w.phones.forEach((_, pi) => flat.push([wi, pi])));
+  const i = flat.findIndex(([wi, pi]) => wi === active && pi === activePh);
+  const j = Math.min(flat.length - 1, Math.max(0, i + d));
+  [active, activePh] = flat[j];
+}
+
+document.addEventListener("keydown", e => {
+  if ($("app").hidden || ["INPUT", "SELECT"].includes(e.target.tagName)) return;
+  if (e.code === "Space") { e.preventDefault(); $("play").click(); }
+  else if (e.key === "Enter") { e.preventDefault(); save(false); }
+  else if (e.key === "ArrowRight") { step(1); render(); }
+  else if (e.key === "ArrowLeft") { step(-1); render(); }
+  else if (["0", "1", "2"].includes(e.key)) { lab.words[active].phones[activePh] = Number(e.key); step(1); autoFill(); render(); }
+});
+
+function start() {
+  $("nameBox").hidden = true;
+  history = []; skipped = [];
+  next().catch(e => { msg(e.message, true); $("app").hidden = false; });
+}
+$("nameGo").onclick = () => {
+  const v = $("nameInput").value.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{2,32}$/.test(v)) { $("nameInput").focus(); return; }
+  rater = v; store.set("dygo-rater", v); start();
+};
+$("nameInput").addEventListener("keydown", e => { if (e.key === "Enter") $("nameGo").click(); });
+if (rater) start(); else { $("nameBox").hidden = false; $("nameInput").focus(); }
+</script>
+</body>
+</html>
